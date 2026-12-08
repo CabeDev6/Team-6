@@ -10,6 +10,7 @@ function App() {
   const [pathname, setPathname] = useState(() =>
     resolvePath(window.location.pathname),
   )
+  const [isCreatingAccount, setIsCreatingAccount] = useState(false)
   const [message, setMessage] = useState('')
 
   const styleVariables = {
@@ -37,8 +38,17 @@ function App() {
     setMessage('')
   }
 
-  function handleLogin(event) {
+  function handleSubmit(event) {
     event.preventDefault()
+
+    if (isCreatingAccount) {
+      const formData = new FormData(event.currentTarget)
+      if (formData.get('password') !== formData.get('confirmPassword')) {
+        setMessage('Passwords do not match.')
+        return
+      }
+    }
+
     navigate('/dashboard')
   }
 
@@ -58,7 +68,7 @@ function App() {
           <p>{siteConfig.tagline}</p>
         </header>
 
-        <form className="login-form" onSubmit={handleLogin}>
+        <form className="login-form" onSubmit={handleSubmit}>
           <label htmlFor="email">Email</label>
           <input
             autoComplete="email"
@@ -70,22 +80,40 @@ function App() {
 
           <label htmlFor="password">Password</label>
           <input
-            autoComplete="current-password"
+            autoComplete={isCreatingAccount ? 'new-password' : 'current-password'}
             id="password"
             name="password"
             required
             type="password"
           />
 
-          <button className="login-button" type="submit">Log in</button>
+          {isCreatingAccount && (
+            <>
+              <label htmlFor="confirmPassword">Confirm password</label>
+              <input
+                autoComplete="new-password"
+                id="confirmPassword"
+                name="confirmPassword"
+                required
+                type="password"
+              />
+            </>
+          )}
+
+          <button className="login-button" type="submit">
+            {isCreatingAccount ? 'Create account' : 'Log in'}
+          </button>
         </form>
 
         <button
           className="account-button"
-          onClick={() => setMessage('Account creation is not available yet.')}
+          onClick={() => {
+            setIsCreatingAccount((creating) => !creating)
+            setMessage('')
+          }}
           type="button"
         >
-          Make an account
+          {isCreatingAccount ? 'Back to log in' : 'Make an account'}
         </button>
         <p aria-live="polite" className="login-message">{message}</p>
       </section>
