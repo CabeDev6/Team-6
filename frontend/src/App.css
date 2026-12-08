@@ -22,15 +22,19 @@
 .brand h1 {
   margin: 0;
   color: #fff;
-  font-size: 40px;
-  font-weight: 650;
-  letter-spacing: -1.5px;
+  font-size: clamp(42px, 12vw, 56px);
+  font-weight: 800;
+  letter-spacing: 1px;
+  line-height: 1;
+  text-transform: uppercase;
 }
 
 .brand p {
   margin: 4px 0 0;
   color: #fff;
-  font-size: 15px;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 19px;
+  font-style: italic;
 }
 
 .login-card {
@@ -93,9 +97,14 @@
 .account-button {
   width: 100%;
   margin-top: 12px;
-  border: 1px solid #d5dec9;
-  background: transparent;
-  color: #343a2e;
+  min-height: 0;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-size: 14px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 .login-button:focus-visible,

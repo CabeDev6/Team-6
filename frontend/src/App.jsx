@@ -73,13 +73,13 @@ function App() {
             {isCreatingAccount ? 'Create an account' : 'Log in'}
           </h2>
           <form className="login-form" onSubmit={handleSubmit}>
-            <label htmlFor="email">Email</label>
+            <label htmlFor="username">Username</label>
             <input
-              autoComplete="email"
-              id="email"
-              name="email"
+              autoComplete="username"
+              id="username"
+              name="username"
               required
-              type="email"
+              type="text"
             />
 
             <label htmlFor="password">Password</label>
@@ -117,7 +117,7 @@ function App() {
             }}
             type="button"
           >
-            {isCreatingAccount ? 'Back to log in' : 'Make an account'}
+            {isCreatingAccount ? 'Have an account? Sign in' : 'Make an account'}
           </button>
           <p aria-live="polite" className="login-message">{message}</p>
         </div>
