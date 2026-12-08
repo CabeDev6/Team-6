@@ -1,7 +1,11 @@
 {
     "name": "finance-tracker-microservices",
     "private": true,
+    "workspaces": [
+        "frontend"
+    ],
     "scripts": {
+        "dev": "npm --workspace frontend run dev",
         "install-all": "npm install && npm --prefix backend/api-gateway install && npm --prefix backend/finance-service install && npm --prefix backend/ai-agent-service install && npm --prefix frontend install",
         "seed": "npm --prefix backend/finance-service run seed",
         "start": "concurrently -n GATEWAY,FINANCE,AI,UI -c cyan,green,magenta,yellow \"npm --prefix backend/api-gateway start\" \"npm --prefix backend/finance-service start\" \"npm --prefix backend/ai-agent-service start\" \"npm --prefix frontend run dev\"",
