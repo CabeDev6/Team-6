@@ -1,121 +1,95 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
+import { useEffect, useState } from 'react'
+import siteConfig from './config/siteConfig.js'
 import './App.css'
 
+function resolvePath(pathname) {
+  return pathname === '/dashboard' ? '/dashboard' : '/login'
+}
+
 function App() {
-  const [count, setCount] = useState(0)
+  const [pathname, setPathname] = useState(() =>
+    resolvePath(window.location.pathname),
+  )
+  const [message, setMessage] = useState('')
+
+  const styleVariables = {
+    '--page-background': siteConfig.backgroundColor,
+    '--accent': siteConfig.accentColor,
+  }
+
+  useEffect(() => {
+    function syncPath() {
+      const nextPath = resolvePath(window.location.pathname)
+      if (window.location.pathname !== nextPath) {
+        window.history.replaceState({}, '', nextPath)
+      }
+      setPathname(nextPath)
+    }
+
+    syncPath()
+    window.addEventListener('popstate', syncPath)
+    return () => window.removeEventListener('popstate', syncPath)
+  }, [])
+
+  function navigate(path) {
+    window.history.pushState({}, '', path)
+    setPathname(path)
+    setMessage('')
+  }
+
+  function handleLogin(event) {
+    event.preventDefault()
+    navigate('/dashboard')
+  }
+
+  if (pathname === '/dashboard') {
+    return (
+      <main className="dashboard-page" style={styleVariables}>
+        <h1>Dashboard</h1>
+      </main>
+    )
+  }
 
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.jsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
+    <main className="login-page" style={styleVariables}>
+      <section className="login-content">
+        <header className="brand">
+          <h1>{siteConfig.name}</h1>
+          <p>{siteConfig.tagline}</p>
+        </header>
+
+        <form className="login-form" onSubmit={handleLogin}>
+          <label htmlFor="email">Email</label>
+          <input
+            autoComplete="email"
+            id="email"
+            name="email"
+            required
+            type="email"
+          />
+
+          <label htmlFor="password">Password</label>
+          <input
+            autoComplete="current-password"
+            id="password"
+            name="password"
+            required
+            type="password"
+          />
+
+          <button className="login-button" type="submit">Log in</button>
+        </form>
+
         <button
+          className="account-button"
+          onClick={() => setMessage('Account creation is not available yet.')}
           type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
         >
-          Count is {count}
+          Make an account
         </button>
+        <p aria-live="polite" className="login-message">{message}</p>
       </section>
-
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
+    </main>
   )
 }
 
