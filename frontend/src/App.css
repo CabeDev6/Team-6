@@ -33,6 +33,20 @@
   font-size: 15px;
 }
 
+.login-card {
+  padding: 22px;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 10px 28px rgb(35 48 31 / 14%);
+}
+
+.card-title {
+  margin: 0 0 12px;
+  color: #25291f;
+  font-size: 18px;
+  font-weight: 650;
+}
+
 .login-form {
   display: grid;
   gap: 10px;

@@ -68,54 +68,59 @@ function App() {
           <p>{siteConfig.tagline}</p>
         </header>
 
-        <form className="login-form" onSubmit={handleSubmit}>
-          <label htmlFor="email">Email</label>
-          <input
-            autoComplete="email"
-            id="email"
-            name="email"
-            required
-            type="email"
-          />
+        <div className="login-card">
+          <h2 className="card-title">
+            {isCreatingAccount ? 'Create an account' : 'Log in'}
+          </h2>
+          <form className="login-form" onSubmit={handleSubmit}>
+            <label htmlFor="email">Email</label>
+            <input
+              autoComplete="email"
+              id="email"
+              name="email"
+              required
+              type="email"
+            />
 
-          <label htmlFor="password">Password</label>
-          <input
-            autoComplete={isCreatingAccount ? 'new-password' : 'current-password'}
-            id="password"
-            name="password"
-            required
-            type="password"
-          />
+            <label htmlFor="password">Password</label>
+            <input
+              autoComplete={isCreatingAccount ? 'new-password' : 'current-password'}
+              id="password"
+              name="password"
+              required
+              type="password"
+            />
 
-          {isCreatingAccount && (
-            <>
-              <label htmlFor="confirmPassword">Confirm password</label>
-              <input
-                autoComplete="new-password"
-                id="confirmPassword"
-                name="confirmPassword"
-                required
-                type="password"
-              />
-            </>
-          )}
+            {isCreatingAccount && (
+              <>
+                <label htmlFor="confirmPassword">Confirm password</label>
+                <input
+                  autoComplete="new-password"
+                  id="confirmPassword"
+                  name="confirmPassword"
+                  required
+                  type="password"
+                />
+              </>
+            )}
 
-          <button className="login-button" type="submit">
-            {isCreatingAccount ? 'Create account' : 'Log in'}
+            <button className="login-button" type="submit">
+              {isCreatingAccount ? 'Create account' : 'Log in'}
+            </button>
+          </form>
+
+          <button
+            className="account-button"
+            onClick={() => {
+              setIsCreatingAccount((creating) => !creating)
+              setMessage('')
+            }}
+            type="button"
+          >
+            {isCreatingAccount ? 'Back to log in' : 'Make an account'}
           </button>
-        </form>
-
-        <button
-          className="account-button"
-          onClick={() => {
-            setIsCreatingAccount((creating) => !creating)
-            setMessage('')
-          }}
-          type="button"
-        >
-          {isCreatingAccount ? 'Back to log in' : 'Make an account'}
-        </button>
-        <p aria-live="polite" className="login-message">{message}</p>
+          <p aria-live="polite" className="login-message">{message}</p>
+        </div>
       </section>
     </main>
   )
