@@ -5,9 +5,12 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import bcrypt from 'bcryptjs'
 import express from 'express'
+import { createRequireSession, getSessionToken } from '../shared/session.js'
 
 const directory = path.dirname(fileURLToPath(import.meta.url))
-const databasePath = process.env.DB_PATH || path.join(directory, 'data', 'mintage.sqlite')
+const databasePath = process.env.DB_PATH
+  ? path.resolve(directory, '..', '..', process.env.DB_PATH)
+  : path.join(directory, 'data', 'mintage.sqlite')
 const sessionCookie = 'mintage_session'
 const sessionDurationMs = 7 * 24 * 60 * 60 * 1000
 const isProduction = process.env.NODE_ENV === 'production'
@@ -16,6 +19,7 @@ mkdirSync(path.dirname(databasePath), { recursive: true })
 
 const database = new DatabaseSync(databasePath)
 database.exec(`
+  PRAGMA busy_timeout = 5000;
   PRAGMA foreign_keys = ON;
 
   CREATE TABLE IF NOT EXISTS users (
@@ -37,15 +41,6 @@ database.exec(`
 const app = express()
 app.disable('x-powered-by')
 app.use(express.json({ limit: '10kb' }))
-
-function getSessionToken(request) {
-  const cookies = request.headers.cookie?.split(';') ?? []
-  const cookie = cookies
-    .map((part) => part.trim())
-    .find((part) => part.startsWith(`${sessionCookie}=`))
-
-  return cookie?.slice(sessionCookie.length + 1)
-}
 
 function setSessionCookie(response, token) {
   response.cookie(sessionCookie, token, {
@@ -78,30 +73,10 @@ function createSession(userId, response) {
   setSessionCookie(response, token)
 }
 
-function requireSession(request, response, next) {
-  const token = getSessionToken(request)
-  if (!token || !/^[a-f\d]{64}$/i.test(token)) {
-    return response.status(401).json({ error: 'Please sign in.' })
-  }
-
-  const tokenHash = createHash('sha256').update(token).digest('hex')
-  const user = database
-    .prepare(`
-      SELECT users.id, users.username
-      FROM sessions
-      JOIN users ON users.id = sessions.user_id
-      WHERE sessions.token_hash = ? AND sessions.expires_at > ?
-    `)
-    .get(tokenHash, Date.now())
-
-  if (!user) {
-    clearSessionCookie(response)
-    return response.status(401).json({ error: 'Please sign in.' })
-  }
-
-  request.user = user
-  next()
-}
+const requireSession = createRequireSession(database, {
+  cookieName: sessionCookie,
+  secure: isProduction,
+})
 
 app.post('/api/auth/register', async (request, response) => {
   const username =
@@ -167,7 +142,7 @@ app.post('/api/auth/login', async (request, response) => {
 })
 
 app.post('/api/auth/logout', (request, response) => {
-  const token = getSessionToken(request)
+  const token = getSessionToken(request, sessionCookie)
   if (token && /^[a-f\d]{64}$/i.test(token)) {
     const tokenHash = createHash('sha256').update(token).digest('hex')
     database.prepare('DELETE FROM sessions WHERE token_hash = ?').run(tokenHash)
