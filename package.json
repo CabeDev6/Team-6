@@ -2,13 +2,13 @@
     "name": "finance-tracker-microservices",
     "private": true,
     "workspaces": [
-        "frontend"
+        "frontend",
+        "backend/auth-service",
+        "backend/finance-service"
     ],
     "scripts": {
-        "dev": "npm --workspace frontend run dev",
-        "install-all": "npm install && npm --prefix backend/api-gateway install && npm --prefix backend/finance-service install && npm --prefix backend/ai-agent-service install && npm --prefix frontend install",
-        "seed": "npm --prefix backend/finance-service run seed",
-        "start": "concurrently -n GATEWAY,FINANCE,AI,UI -c cyan,green,magenta,yellow \"npm --prefix backend/api-gateway start\" \"npm --prefix backend/finance-service start\" \"npm --prefix backend/ai-agent-service start\" \"npm --prefix frontend run dev\"",
+        "dev": "concurrently -n AUTH,FINANCE,UI -c cyan,green,yellow \"npm --workspace backend/auth-service run dev\" \"npm --workspace backend/finance-service run dev\" \"npm --workspace frontend run dev\"",
+        "start": "concurrently -n AUTH,FINANCE,UI -c cyan,green,yellow \"npm --workspace backend/auth-service start\" \"npm --workspace backend/finance-service start\" \"npm --workspace frontend run dev\"",
         "lint:api": "npx @redocly/cli lint backend/api-gateway/openapi.yaml backend/finance-service/openapi.yaml backend/ai-agent-service/openapi.yaml"
     },
     "devDependencies": {
