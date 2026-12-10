@@ -23,6 +23,7 @@ node_modules/
 
 #Database
 db.json
+backend/auth-service/data/*.sqlite*
 
 # Coverage directory used by tools like istanbul
 coverage
