@@ -1,4 +1,5 @@
 # Team-6
+
 UWT Autumn 2026 TCSS460 Team-6 Project repository.
 
 ## Run locally
@@ -27,3 +28,14 @@ The current account endpoints are:
 
 Transactions and other finance features are not part of this first authentication
 backend.
+
+## AI Use and Contributions
+
+The project team defined the initial scope: SQLite-backed account registration
+and sign-in first, transaction features later, and a simple local workflow using
+`npm install` and `npm run dev`.
+
+GitHub Copilot assisted with drafting and revising the authentication service,
+password hashing and session handling, frontend API integration, and setup
+documentation. The project team is responsible for understanding, reviewing,
+testing, and maintaining the submitted code.
