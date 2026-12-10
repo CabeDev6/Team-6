@@ -125,6 +125,11 @@
   padding: 24px;
 }
 
+.dashboard-content {
+  width: min(100%, 1100px);
+  margin: 0 auto;
+}
+
 .dashboard-page h1 {
   margin: 0;
   color: #343a2e;
@@ -137,6 +142,7 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 24px;
+  margin-bottom: 24px;
 }
 
 .dashboard-header p {
@@ -147,4 +153,171 @@
 .dashboard-header .account-button {
   width: auto;
   margin: 0;
+}
+
+.transaction-panel {
+  margin-top: 20px;
+  padding: 20px;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 8px 22px rgb(35 48 31 / 10%);
+}
+
+.transaction-panel h2 {
+  margin: 0;
+  color: #343a2e;
+  font-size: 18px;
+  font-weight: 650;
+}
+
+.transaction-form {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: end;
+  gap: 14px;
+  margin-top: 16px;
+}
+
+.transaction-field {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.transaction-field label {
+  color: #343a2e;
+  font-size: 13px;
+  font-weight: 550;
+}
+
+.transaction-field input,
+.transaction-field select,
+.transaction-field textarea {
+  width: 100%;
+  min-height: 42px;
+  padding: 9px 10px;
+  border: 1px solid #d5dec9;
+  border-radius: 6px;
+  background: #fff;
+  color: #25291f;
+  font: inherit;
+}
+
+.transaction-field textarea {
+  min-height: 64px;
+  resize: vertical;
+}
+
+.transaction-field input:focus,
+.transaction-field select:focus,
+.transaction-field textarea:focus {
+  border-color: var(--accent);
+  outline: 2px solid color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+.transaction-field select:disabled {
+  background: #f3f5f0;
+  color: #6b7064;
+}
+
+.transaction-notes-field {
+  grid-column: 1 / -1;
+}
+
+.transaction-submit {
+  width: fit-content;
+  min-width: 160px;
+  margin: 0;
+}
+
+.transaction-submit:disabled {
+  cursor: wait;
+  opacity: 0.7;
+}
+
+.transaction-message {
+  min-height: 18px;
+  margin: 12px 0 0;
+  color: #343a2e;
+  font-size: 13px;
+}
+
+.transactions-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.transactions-heading span {
+  color: #656b5d;
+  font-size: 13px;
+}
+
+.transactions-empty {
+  margin: 18px 0 2px;
+  color: #656b5d;
+}
+
+.transaction-table-scroll {
+  margin-top: 14px;
+  overflow-x: auto;
+}
+
+.transaction-table {
+  width: 100%;
+  min-width: 680px;
+  border-collapse: collapse;
+  color: #343a2e;
+  font-size: 14px;
+  text-align: left;
+}
+
+.transaction-table th,
+.transaction-table td {
+  padding: 11px 12px;
+  border: 1px solid #e0e5d9;
+}
+
+.transaction-table th {
+  background: #f0f3eb;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.transaction-table tbody tr:nth-child(even) {
+  background: #fafbf8;
+}
+
+.transaction-table .amount-column {
+  text-align: right;
+  white-space: nowrap;
+}
+
+@media (max-width: 760px) {
+  .transaction-form {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 520px) {
+  .dashboard-page {
+    padding: 16px;
+  }
+
+  .transaction-panel {
+    padding: 16px;
+  }
+
+  .transaction-form {
+    grid-template-columns: 1fr;
+  }
+
+  .transaction-notes-field {
+    grid-column: auto;
+  }
+
+  .transaction-submit {
+    width: 100%;
+  }
 }
