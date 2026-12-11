@@ -19,6 +19,21 @@ function parseAmountCents(value) {
     : null
 }
 
+function limitAmountToTwoDecimals(input) {
+  const value = input.value
+  const match = value.match(/^(\d+)(?:\.(\d*))?/)
+
+  if (!match) {
+    input.value = ''
+    return
+  }
+
+  const [, dollars, cents = ''] = match
+  input.value = cents
+    ? `${dollars}.${cents.slice(0, 2)}`
+    : dollars
+}
+
 async function fetchDashboardData() {
   const [categoriesResponse, transactionsResponse] = await Promise.all([
     fetch('/api/transactions/categories'),
@@ -329,6 +344,7 @@ function App() {
                       inputMode="decimal"
                       min="0.01"
                       name="amount"
+                      onInput={(event) => limitAmountToTwoDecimals(event.currentTarget)}
                       placeholder="0.00"
                       required
                       step="0.01"
