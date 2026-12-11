@@ -1,49 +1,8 @@
 import assert from 'node:assert/strict'
-import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
-import { createApp } from './app.js'
-import { initSchema } from './schema.js'
-
-const SERVICE_KEY = 'test-key'
-
-// Starts the app on a random port with an empty in-memory database.
-async function startApp(context) {
-  const database = new DatabaseSync(':memory:')
-  initSchema(database)
-
-  // Stand-in for the browser-cookie check: nobody has a session in these tests.
-  const noSession = (request, response) =>
-    response.status(401).json({ error: 'Please sign in.' })
-
-  const server = createApp({
-    database,
-    requireSession: noSession,
-    serviceKey: SERVICE_KEY,
-  }).listen(0)
-  await new Promise((resolve) => server.once('listening', resolve))
-
-  context.after(() => {
-    server.closeAllConnections?.()
-    server.close()
-    database.close()
-  })
-
-  return `http://127.0.0.1:${server.address().port}`
-}
-
-const asUser = (userId) => ({
-  'x-api-key': SERVICE_KEY,
-  'x-user-id': String(userId),
-  'Content-Type': 'application/json',
-})
-
-const validTransaction = {
-  amountCents: 1250,
-  type: 'spending',
-  category: 'Groceries',
-  occurredAt: '2026-12-09T17:00:00-08:00',
-  notes: 'Weekly groceries',
-}
+import {
+  SERVICE_KEY, asUser, createTransaction, startApp, validTransaction,
+} from './testSupport.js'
 
 test('GET /health is public', async (context) => {
   const baseUrl = await startApp(context)
@@ -126,15 +85,6 @@ test('404 with a JSON body for unknown routes', async (context) => {
 })
 
 // ---------- step 2: get one, edit, delete ----------
-
-async function createTransaction(baseUrl, userId, overrides = {}) {
-  const response = await fetch(`${baseUrl}/api/transactions`, {
-    method: 'POST',
-    headers: asUser(userId),
-    body: JSON.stringify({ ...validTransaction, ...overrides }),
-  })
-  return (await response.json()).transaction
-}
 
 test('GET one: found, not found, other user, bad id', async (context) => {
   const baseUrl = await startApp(context)

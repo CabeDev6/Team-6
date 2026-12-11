@@ -1,4 +1,6 @@
 import { Router } from 'express'
+import { clientDay } from '../points/day.js'
+import { inTransaction, recordTransaction } from '../points/engine.js'
 import { validateTransaction } from './validation.js'
 
 const transactionSelect = `
@@ -95,24 +97,33 @@ export function createTransactionRouter(database, requireUser) {
     }
 
     const transaction = result.transaction
-    const inserted = database
-      .prepare(`
-        INSERT INTO transactions (
-          user_id, category_id, type, amount_cents, occurred_at, notes
-        )
-        VALUES (?, ?, ?, ?, ?, ?)
-      `)
-      .run(
-        request.user.id,
-        transaction.categoryId,
-        transaction.type,
-        transaction.amountCents,
-        transaction.occurredAt,
-        transaction.notes,
-      )
-    const row = findTransaction(Number(inserted.lastInsertRowid), request.user.id)
+    const day = clientDay(request)
 
-    return response.status(201).json({ transaction: formatTransaction(row) })
+    // Save the transaction and award its points together, or neither.
+    const { row, points } = inTransaction(database, () => {
+      const inserted = database
+        .prepare(`
+          INSERT INTO transactions (
+            user_id, category_id, type, amount_cents, occurred_at, notes
+          )
+          VALUES (?, ?, ?, ?, ?, ?)
+        `)
+        .run(
+          request.user.id,
+          transaction.categoryId,
+          transaction.type,
+          transaction.amountCents,
+          transaction.occurredAt,
+          transaction.notes,
+        )
+
+      return {
+        row: findTransaction(Number(inserted.lastInsertRowid), request.user.id),
+        points: recordTransaction(database, request.user.id, day),
+      }
+    })
+
+    return response.status(201).json({ transaction: formatTransaction(row), points })
   })
 
   // Edit: send the whole transaction again (same fields as POST).

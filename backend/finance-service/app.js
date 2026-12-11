@@ -1,5 +1,7 @@
 import express from 'express'
 import { createRequireUser } from './requireUser.js'
+import { createGoalRouter } from './goals/routes.js'
+import { createPointsRouter } from './points/routes.js'
 import { createTransactionRouter } from './transactions/routes.js'
 
 export function createApp({ database, requireSession, serviceKey }) {
@@ -14,6 +16,8 @@ export function createApp({ database, requireSession, serviceKey }) {
 
   const requireUser = createRequireUser({ serviceKey, requireSession })
   app.use('/api/transactions', createTransactionRouter(database, requireUser))
+  app.use('/api/goals', createGoalRouter(database, requireUser))
+  app.use('/api/points', createPointsRouter(database, requireUser))
 
   app.use((request, response) => {
     response.status(404).json({ error: 'Not found.' })
