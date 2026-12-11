@@ -27,10 +27,10 @@ function formatTransaction(row) {
   }
 }
 
-export function createTransactionRouter(database, requireSession) {
+export function createTransactionRouter(database, requireUser) {
   const router = Router()
 
-  router.get('/categories', requireSession, (request, response) => {
+  router.get('/categories', requireUser, (request, response) => {
     const categories = { spending: [], income: [] }
     const rows = database
       .prepare('SELECT type, name FROM transaction_categories ORDER BY name')
@@ -43,7 +43,7 @@ export function createTransactionRouter(database, requireSession) {
     return response.json({ categories })
   })
 
-  router.get('/', requireSession, (request, response) => {
+  router.get('/', requireUser, (request, response) => {
     const rows = database
       .prepare(`
         ${transactionSelect}
@@ -55,7 +55,7 @@ export function createTransactionRouter(database, requireSession) {
     return response.json({ transactions: rows.map(formatTransaction) })
   })
 
-  router.post('/', requireSession, (request, response) => {
+  router.post('/', requireUser, (request, response) => {
     const result = validateTransaction(database, request.body)
     if (result.error) {
       return response.status(400).json({ error: result.error })

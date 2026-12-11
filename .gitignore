@@ -162,3 +162,6 @@ vite.config.ts.timestamp-*
 .nx/cache
 .nx/workspace-data
 .nx/migrate-runs
+
+# Finance service database
+backend/finance-service/data/*.sqlite*
