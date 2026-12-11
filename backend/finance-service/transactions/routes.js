@@ -27,9 +27,28 @@ function formatTransaction(row) {
   }
 }
 
+// Turns the "5" in /api/transactions/5 into the number 5 (or null if it isn't one).
+function parseId(value) {
+  return /^[1-9]\d{0,14}$/.test(value) ? Number(value) : null
+}
+
+const badId = { error: 'Transaction id must be a positive integer.' }
+const notFound = { error: 'Transaction not found.' }
+
 export function createTransactionRouter(database, requireUser) {
   const router = Router()
 
+  // Only finds the transaction if it belongs to this user.
+  function findTransaction(id, userId) {
+    return database
+      .prepare(`
+        ${transactionSelect}
+        WHERE transactions.id = ? AND transactions.user_id = ?
+      `)
+      .get(id, userId)
+  }
+
+  // NOTE: /categories must stay above /:id, or "categories" would be read as an id.
   router.get('/categories', requireUser, (request, response) => {
     const categories = { spending: [], income: [] }
     const rows = database
@@ -55,6 +74,20 @@ export function createTransactionRouter(database, requireUser) {
     return response.json({ transactions: rows.map(formatTransaction) })
   })
 
+  router.get('/:id', requireUser, (request, response) => {
+    const id = parseId(request.params.id)
+    if (!id) {
+      return response.status(400).json(badId)
+    }
+
+    const row = findTransaction(id, request.user.id)
+    if (!row) {
+      return response.status(404).json(notFound)
+    }
+
+    return response.json({ transaction: formatTransaction(row) })
+  })
+
   router.post('/', requireUser, (request, response) => {
     const result = validateTransaction(database, request.body)
     if (result.error) {
@@ -77,14 +110,63 @@ export function createTransactionRouter(database, requireUser) {
         transaction.occurredAt,
         transaction.notes,
       )
-    const row = database
-      .prepare(`
-        ${transactionSelect}
-        WHERE transactions.id = ? AND transactions.user_id = ?
-      `)
-      .get(Number(inserted.lastInsertRowid), request.user.id)
+    const row = findTransaction(Number(inserted.lastInsertRowid), request.user.id)
 
     return response.status(201).json({ transaction: formatTransaction(row) })
+  })
+
+  // Edit: send the whole transaction again (same fields as POST).
+  router.put('/:id', requireUser, (request, response) => {
+    const id = parseId(request.params.id)
+    if (!id) {
+      return response.status(400).json(badId)
+    }
+
+    const result = validateTransaction(database, request.body)
+    if (result.error) {
+      return response.status(400).json({ error: result.error })
+    }
+
+    const transaction = result.transaction
+    const updated = database
+      .prepare(`
+        UPDATE transactions
+        SET category_id = ?, type = ?, amount_cents = ?, occurred_at = ?, notes = ?
+        WHERE id = ? AND user_id = ?
+      `)
+      .run(
+        transaction.categoryId,
+        transaction.type,
+        transaction.amountCents,
+        transaction.occurredAt,
+        transaction.notes,
+        id,
+        request.user.id,
+      )
+
+    if (updated.changes === 0) {
+      return response.status(404).json(notFound)
+    }
+
+    const row = findTransaction(id, request.user.id)
+    return response.json({ transaction: formatTransaction(row) })
+  })
+
+  router.delete('/:id', requireUser, (request, response) => {
+    const id = parseId(request.params.id)
+    if (!id) {
+      return response.status(400).json(badId)
+    }
+
+    const deleted = database
+      .prepare('DELETE FROM transactions WHERE id = ? AND user_id = ?')
+      .run(id, request.user.id)
+
+    if (deleted.changes === 0) {
+      return response.status(404).json(notFound)
+    }
+
+    return response.status(204).end()
   })
 
   return router
