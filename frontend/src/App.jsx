@@ -21,6 +21,44 @@ function parseAmountCents(value) {
     : null
 }
 
+function parseTransactionAmount(value) {
+  const amount = typeof value === 'string' ? value.trim() : ''
+  const signedAmount = amount.endsWith('.') ? amount.slice(0, -1) : amount
+  const sign = signedAmount[0] === '+' || signedAmount[0] === '-'
+    ? signedAmount[0]
+    : ''
+  const amountCents = parseAmountCents(sign ? signedAmount.slice(1) : signedAmount)
+
+  if (amountCents === null) {
+    return null
+  }
+
+  return {
+    amountCents,
+    type: sign === '+' ? 'income' : sign === '-' ? 'spending' : null,
+  }
+}
+
+function normalizeSignedAmount(value) {
+  const match = value.match(/^([+-]?)(?:(\d+)(?:\.(\d{0,2}))?|\.(\d{0,2}))?$/)
+  if (!match) {
+    return null
+  }
+
+  const [, sign, dollars, cents, decimalOnly, decimalCents] = match
+  if (!dollars && !decimalOnly) {
+    return sign
+  }
+
+  return `${sign}${dollars || '0'}${
+    cents !== undefined
+      ? `.${cents}`
+      : decimalOnly
+        ? `.${decimalCents}`
+        : ''
+  }`
+}
+
 function limitAmountToTwoDecimals(input) {
   const value = input.value
   const match = value.match(/^(\d+)(?:\.(\d*))?/)
@@ -300,10 +338,10 @@ function App() {
 
   async function handleTransactionSubmit(event) {
     event.preventDefault()
-    const amountCents = parseAmountCents(transactionDraft.amount)
+    const parsedAmount = parseTransactionAmount(transactionDraft.amount)
     const occurredAt = new Date(transactionDraft.occurredAt)
 
-    if (amountCents === null) {
+    if (parsedAmount === null) {
       setTransactionMessage('Enter a positive amount with up to two decimal places.')
       return
     }
@@ -325,8 +363,8 @@ function App() {
         method: editingTransactionId ? 'PUT' : 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          amountCents,
-          type: transactionType,
+          amountCents: parsedAmount.amountCents,
+          type: parsedAmount.type ?? transactionType,
           category: selectedCategory,
           occurredAt: occurredAt.toISOString(),
           notes: transactionDraft.notes,
@@ -518,17 +556,32 @@ function App() {
         </h2>
         <form className="transaction-form" onSubmit={handleTransactionSubmit}>
           <div className="transaction-field">
-            <label htmlFor="transactionAmount">Amount (USD)</label>
+            <label htmlFor="transactionAmount">
+              Amount (USD, + income / - spending)
+            </label>
             <input
               id="transactionAmount"
               inputMode="decimal"
-              min="0.01"
-              onInput={(event) => limitAmountToTwoDecimals(event.currentTarget)}
-              onChange={(event) => setTransactionDraft((draft) => ({ ...draft, amount: event.target.value }))}
+              onChange={(event) => {
+                const amount = normalizeSignedAmount(event.target.value)
+                if (amount === null) {
+                  return
+                }
+
+                setTransactionDraft((draft) => ({ ...draft, amount }))
+                const nextType = amount.startsWith('+')
+                  ? 'income'
+                  : amount.startsWith('-')
+                    ? 'spending'
+                    : null
+                if (nextType && nextType !== transactionType) {
+                  setTransactionType(nextType)
+                  setSelectedCategory(transactionCategories[nextType][0] ?? '')
+                }
+              }}
               placeholder="0.00"
               required
-              step="0.01"
-              type="number"
+              type="text"
               value={transactionDraft.amount}
             />
           </div>
@@ -542,6 +595,10 @@ function App() {
                 const nextType = event.target.value
                 setTransactionType(nextType)
                 setSelectedCategory(transactionCategories[nextType][0] ?? '')
+                setTransactionDraft((draft) => ({
+                  ...draft,
+                  amount: draft.amount.replace(/^[+-]/, ''),
+                }))
               }}
               value={transactionType}
             >

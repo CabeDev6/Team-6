@@ -353,7 +353,11 @@
 
 .transaction-form {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns:
+    minmax(0, 1fr)
+    minmax(0, 0.72fr)
+    minmax(0, 1fr)
+    minmax(0, 1.2fr);
   align-items: end;
   gap: 14px;
   margin-top: 16px;
@@ -375,6 +379,8 @@
 .transaction-field select,
 .transaction-field textarea {
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
   min-height: 42px;
   padding: 9px 10px;
   border: 1px solid #d5dec9;
