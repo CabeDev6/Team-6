@@ -12,14 +12,16 @@ dotenv.config({ path: path.resolve(__dirname, '../../.env') });
 const app = express();
 const PORT = process.env.GATEWAY_PORT || 3000;
 const SERVICE_API_KEY = process.env.SERVICE_API_KEY || 'secret-finance-key';
+const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:5173';
+
 
 const SERVICES = {
     ai: process.env.AI_AGENT_SERVICE_URL || 'http://localhost:4002',
     finance: process.env.FINANCE_SERVICE_URL || 'http://localhost:3002',
-    //3rd service if time
+    auth: process.env.AUTH_SERVICE_URL || 'http://localhost:3001'
 }
 
-app.use(cors());
+app.use(cors({ origin: FRONTEND_URL, credentials: true }));
 app.use(express.json());
 
 try {
@@ -37,7 +39,9 @@ async function proxyRequest(req, res, serviceName, targetBaseUrl, targetPath) {
     const options = {
         method: req.method,
         headers: {
-            'x-api-key': SERVICE_API_KEY
+            'x-api-key': SERVICE_API_KEY,
+            ...FRONTEND_URL(req.headers.cookie ? { cookie: req.headers.cookie } : {}),
+            ...FRONTEND_URL(userId ? { 'x-user-id': userId } : {})
         },
     };
 
@@ -48,6 +52,10 @@ async function proxyRequest(req, res, serviceName, targetBaseUrl, targetPath) {
 
     try {
         const upstream = await fetch(url, options);
+        const setCookies = upstream.headers.getSetCookie?.() || [];
+        if (setCookies.length > 0) {
+            res.setHeader('set-cookie', setCookies);
+        }
 
         //204 No Content
         if (upstream.status === 204) {
@@ -67,6 +75,21 @@ async function proxyRequest(req, res, serviceName, targetBaseUrl, targetPath) {
         return res.status(502).json({
             error: `The API Gateway could not reach the service: ${serviceName}.`,
         });
+    }
+}
+
+//resolve the user's ID from auth-service using the browser's cookie
+async function resolveUserId(req) {
+    if (!req.headers.cookie) return null;
+    try {
+        const r = await fetch(`${SERVICES.auth}/api/auth/me`, {
+            headers: { cookie: req.headers.cookie },
+        });
+        if (!r.ok) return null;
+        const data = await r.json();
+        return data?.user?.id ? String(data.user.id) : null;
+    } catch {
+        return null;
     }
 }
 
@@ -94,14 +117,26 @@ app.get('/api/health', async (req, res) => {
 });
 
 //ai service route
-app.post('/api/assistant/coach', (req, res) => proxyRequest(req, res, 'ai', SERVICES.ai, '/coach'));
+app.post('/api/assistant/coach', async (req, res) => {
+    const userId = await resolveUserId(req);
+    if (!userId) return res.status(401).json({ error: 'Please log in to use the AI Coach.' });
+    return proxyRequest(req, res, 'ai', SERVICES.ai, '/coach', userId);
+})
 
 //finance service routes
-app.all('/api/transactions', (req, res) => proxyRequest(req, res, 'finance', SERVICES.finance, '/api/transactions'));
-app.all('/api/transactions/:id', (req, res) => proxyRequest(req, res, 'finance', SERVICES.finance, `/api/transactions/${req.params.id}`));
-app.all('/api/goals', (req, res) => proxyRequest(req, res, 'finance', SERVICES.finance, '/goals'));
-app.all('/api/goals/:id', (req, res) => proxyRequest(req, res, 'finance', SERVICES.finance, `/goals/${req.params.id}`));
-app.all('/api/points', (req, res) => proxyRequest(req, res, 'finance', SERVICES.finance, '/points'));
+// finance service routes
+app.use(['/api/transactions', '/api/goals', '/api/points'], async (req, res) => {
+    const userId = await resolveUserId(req);
+    if (!userId) return res.status(401).json({ error: 'Authentication required.' });
+    const targetPath = `${req.baseUrl}${req.path === '/' ? '' : req.path}`;
+    return proxyRequest(req, res, 'finance', SERVICES.finance, targetPath, userId);
+});
+
+//auth route
+app.use('/api/auth', (req, res) => {
+    const targetPath = `${req.baseUrl}${req.path === '/' ? '' : req.path}`;
+    return proxyRequest(req, res, 'auth', SERVICES.auth, targetPath);
+});
 
 //invalid route
 app.use('/api', (req, res) => {
