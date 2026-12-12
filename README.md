@@ -74,4 +74,4 @@ GitHub Copilot assisted with drafting and revising the SQLite schema, authentica
 and transaction APIs, validation, frontend authentication and transaction-form
 integration, dashboard styling and responsive layout, and setup documentation. The
 project team is responsible for understanding, reviewing, testing, and maintaining
-the submitted code.
+the submitted code. Gemini helped caleb write a quick last minute frontend implementation for the AI service functionality.
