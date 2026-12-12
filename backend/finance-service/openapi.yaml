@@ -1,0 +1,564 @@
+openapi: 3.1.0
+info:
+  title: Mintage Finance Service API
+  version: 1.0.0
+  license:
+    name: MIT
+    identifier: MIT
+  description: >-
+    Transactions, savings goals, points, levels, streaks, and check-ins.
+    Browser requests use the mintage_session cookie. Internal services may
+    instead send both x-api-key and x-user-id.
+servers:
+  - url: http://localhost:3002
+    description: Local finance service
+tags:
+  - name: Health
+    description: Finance service availability
+  - name: Transactions
+    description: Transaction records and available categories
+  - name: Goals
+    description: Savings goals and contributions
+  - name: Points
+    description: Points, levels, streaks, and daily check-ins
+security:
+  - sessionCookie: []
+  - serviceApiKey: []
+    serviceUserId: []
+paths:
+  /health:
+    get:
+      tags: [Health]
+      operationId: financeHealth
+      summary: Check service health
+      security: []
+      responses:
+        '200':
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, service]
+                properties:
+                  status:
+                    type: string
+                    const: ok
+                  service:
+                    type: string
+                    const: finance-service
+  /api/transactions/categories:
+    get:
+      tags: [Transactions]
+      operationId: listTransactionCategories
+      summary: List transaction categories by type
+      responses:
+        '200':
+          description: Available transaction categories
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [categories]
+                properties:
+                  categories:
+                    $ref: '#/components/schemas/Categories'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/transactions:
+    get:
+      tags: [Transactions]
+      operationId: listTransactions
+      summary: List the current user's transactions
+      responses:
+        '200':
+          description: Transactions ordered newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [transactions]
+                properties:
+                  transactions:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Transaction'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags: [Transactions]
+      operationId: createTransaction
+      summary: Create a transaction and award eligible points
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TransactionInput'
+      responses:
+        '201':
+          description: Transaction created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [transaction, points]
+                properties:
+                  transaction:
+                    $ref: '#/components/schemas/Transaction'
+                  points:
+                    $ref: '#/components/schemas/PointsAward'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/transactions/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Transactions]
+      operationId: getTransaction
+      summary: Get a transaction
+      responses:
+        '200':
+          description: Transaction details
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [transaction]
+                properties:
+                  transaction:
+                    $ref: '#/components/schemas/Transaction'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [Transactions]
+      operationId: updateTransaction
+      summary: Replace a transaction's editable fields
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TransactionInput'
+      responses:
+        '200':
+          description: Transaction updated
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [transaction]
+                properties:
+                  transaction:
+                    $ref: '#/components/schemas/Transaction'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [Transactions]
+      operationId: deleteTransaction
+      summary: Delete a transaction
+      responses:
+        '204':
+          description: Transaction deleted
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/goals:
+    get:
+      tags: [Goals]
+      operationId: listGoals
+      summary: List the current user's savings goals
+      responses:
+        '200':
+          description: Goals ordered active first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [goals]
+                properties:
+                  goals:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Goal'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags: [Goals]
+      operationId: createGoal
+      summary: Create a savings goal
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GoalInput'
+      responses:
+        '201':
+          description: Goal created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [goal]
+                properties:
+                  goal:
+                    $ref: '#/components/schemas/Goal'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/goals/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    delete:
+      tags: [Goals]
+      operationId: deleteGoal
+      summary: Delete a savings goal
+      responses:
+        '204':
+          description: Goal deleted
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/goals/{id}/contributions:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [Goals]
+      operationId: contributeToGoal
+      summary: Add savings to a goal and award eligible points
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ContributionInput'
+      responses:
+        '201':
+          description: Contribution accepted
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [goal, points]
+                properties:
+                  goal:
+                    $ref: '#/components/schemas/Goal'
+                  points:
+                    $ref: '#/components/schemas/PointsAward'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/points:
+    get:
+      tags: [Points]
+      operationId: getPointsSummary
+      summary: Get points, level progress, streak, and recent events
+      responses:
+        '200':
+          description: Current gamification summary
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PointsSummary'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/points/check-in:
+    post:
+      tags: [Points]
+      operationId: checkIn
+      summary: Claim the daily no-spend check-in
+      responses:
+        '200':
+          description: Already checked in today
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CheckInResponse'
+        '201':
+          description: Check-in recorded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CheckInResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: mintage_session
+    serviceApiKey:
+      type: apiKey
+      in: header
+      name: x-api-key
+    serviceUserId:
+      type: apiKey
+      in: header
+      name: x-user-id
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      description: Positive integer identifier
+      schema:
+        type: integer
+        minimum: 1
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+    Categories:
+      type: object
+      required: [spending, income]
+      properties:
+        spending:
+          type: array
+          items:
+            type: string
+        income:
+          type: array
+          items:
+            type: string
+    Transaction:
+      type: object
+      required: [id, amountCents, type, category, occurredAt, notes, createdAt]
+      properties:
+        id:
+          type: integer
+          minimum: 1
+        amountCents:
+          type: integer
+          minimum: 1
+          description: Positive transaction amount in cents
+        type:
+          $ref: '#/components/schemas/TransactionType'
+        category:
+          type: string
+        occurredAt:
+          type: string
+          format: date-time
+        notes:
+          type: string
+          maxLength: 1000
+        createdAt:
+          type: string
+    TransactionInput:
+      type: object
+      required: [amountCents, type, category, occurredAt]
+      properties:
+        amountCents:
+          type: integer
+          minimum: 1
+          description: Positive amount in cents; provide the absolute value
+        type:
+          $ref: '#/components/schemas/TransactionType'
+        category:
+          type: string
+          description: Must be a category configured for the selected type
+        occurredAt:
+          type: string
+          format: date-time
+          description: ISO 8601 date-time including a timezone
+        notes:
+          type: string
+          maxLength: 1000
+          default: ''
+    TransactionType:
+      type: string
+      enum: [spending, income]
+    Goal:
+      type: object
+      required: [id, name, targetCents, savedCents, percent, completed, completedAt, createdAt]
+      properties:
+        id:
+          type: integer
+          minimum: 1
+        name:
+          type: string
+          minLength: 1
+          maxLength: 60
+        targetCents:
+          type: integer
+          minimum: 1
+          maximum: 10000000000
+        savedCents:
+          type: integer
+          minimum: 0
+        percent:
+          type: integer
+          minimum: 0
+          maximum: 100
+        completed:
+          type: boolean
+        completedAt:
+          type: [string, 'null']
+          format: date-time
+        createdAt:
+          type: string
+    GoalInput:
+      type: object
+      required: [name, targetCents]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 60
+        targetCents:
+          type: integer
+          minimum: 1
+          maximum: 10000000000
+    ContributionInput:
+      type: object
+      required: [amountCents]
+      properties:
+        amountCents:
+          type: integer
+          minimum: 1
+          maximum: 10000000000
+    LevelProgress:
+      type: object
+      required: [level, pointsIntoLevel, pointsNeeded, pointsToNext]
+      properties:
+        level:
+          type: integer
+          minimum: 1
+        pointsIntoLevel:
+          type: integer
+          minimum: 0
+        pointsNeeded:
+          type: integer
+          minimum: 1
+        pointsToNext:
+          type: integer
+          minimum: 0
+    PointEvent:
+      type: object
+      required: [kind, points, day, createdAt]
+      properties:
+        kind:
+          type: string
+          enum: [transaction, check_in, streak_bonus, contribution, goal_completed]
+        points:
+          type: integer
+        day:
+          type: string
+          format: date
+        createdAt:
+          type: string
+    PointsAward:
+      type: object
+      required: [earned, events, totalPoints, level, leveledUp, streak]
+      properties:
+        earned:
+          type: integer
+        events:
+          type: array
+          items:
+            type: object
+            required: [kind, points]
+            properties:
+              kind:
+                type: string
+              points:
+                type: integer
+        totalPoints:
+          type: integer
+          minimum: 0
+        level:
+          $ref: '#/components/schemas/LevelProgress'
+        leveledUp:
+          type: boolean
+        streak:
+          type: integer
+          minimum: 0
+    CheckInResponse:
+      type: object
+      required: [points]
+      properties:
+        points:
+          allOf:
+            - $ref: '#/components/schemas/PointsAward'
+            - type: object
+              required: [alreadyCheckedIn]
+              properties:
+                alreadyCheckedIn:
+                  type: boolean
+    PointsSummary:
+      type: object
+      required: [totalPoints, level, streak, checkedInToday, recent, rules]
+      properties:
+        totalPoints:
+          type: integer
+          minimum: 0
+        level:
+          $ref: '#/components/schemas/LevelProgress'
+        streak:
+          type: integer
+          minimum: 0
+        checkedInToday:
+          type: boolean
+        recent:
+          type: array
+          maxItems: 10
+          items:
+            $ref: '#/components/schemas/PointEvent'
+        rules:
+          type: object
+          additionalProperties: true
+  responses:
+    BadRequest:
+      description: Invalid request data
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unauthorized:
+      description: Missing or invalid user credentials
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: Resource not found for the current user
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    ServerError:
+      description: Unexpected server error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'

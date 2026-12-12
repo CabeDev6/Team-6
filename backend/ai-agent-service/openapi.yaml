@@ -1,0 +1,139 @@
+openapi: 3.1.0
+info:
+  title: Mintage AI Agent Service API
+  version: 1.0.0
+  description: Request a savings coaching plan based on the user's financial data.
+  license:
+    name: MIT
+    identifier: MIT
+servers:
+  - url: http://localhost:4002
+    description: Local AI agent service
+tags:
+  - name: Health
+    description: AI service availability
+  - name: Coaching
+    description: Savings plan recommendations
+paths:
+  /health:
+    get:
+      tags: [Health]
+      operationId: aiAgentHealth
+      summary: Check service health and execution mode
+      security: []
+      responses:
+        '200':
+          description: Service status
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, service, mode]
+                properties:
+                  status:
+                    type: string
+                    const: ok
+                  service:
+                    type: string
+                    const: ai-agent-service
+                  mode:
+                    type: string
+  /coach:
+    post:
+      tags: [Coaching]
+      operationId: createCoachingPlan
+      summary: Generate a personalized savings plan
+      security:
+        - serviceApiKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [goal]
+              properties:
+                goal:
+                  type: string
+                  minLength: 3
+                  maxLength: 500
+                  description: Must contain at least 3 non-whitespace characters.
+      responses:
+        '200':
+          description: Coaching summary and recommendations
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoachingPlan'
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '429':
+          description: AI provider rate limit reached
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: AI assistant is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+components:
+  securitySchemes:
+    serviceApiKey:
+      type: apiKey
+      in: header
+      name: x-api-key
+  schemas:
+    CoachingPlan:
+      type: object
+      required: [summary, recommendations, toolsUsed, aiGenerated]
+      properties:
+        summary:
+          type: string
+        recommendations:
+          type: array
+          items:
+            $ref: '#/components/schemas/Recommendation'
+        toolsUsed:
+          type: array
+          items:
+            $ref: '#/components/schemas/ToolUse'
+        aiGenerated:
+          type: boolean
+    Recommendation:
+      type: object
+      required: [title, action, relatedGoalId]
+      properties:
+        title:
+          type: string
+        action:
+          type: string
+        relatedGoalId:
+          type: [string, 'null']
+    ToolUse:
+      type: object
+      required: [tool, args]
+      properties:
+        tool:
+          type: string
+          enum: [getTransactions, getGoals, getPoints]
+        args:
+          type: object
+          additionalProperties: true
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+  responses:
+    ErrorResponse:
+      description: Request could not be completed
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
