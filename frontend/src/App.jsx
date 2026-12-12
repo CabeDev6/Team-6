@@ -34,26 +34,34 @@ function limitAmountToTwoDecimals(input) {
     : dollars
 }
 
+function toLocalDateTime(value = new Date()) {
+  const date = new Date(value)
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000)
+    .toISOString()
+    .slice(0, 16)
+}
+
 async function fetchDashboardData() {
-  const [categoriesResponse, transactionsResponse] = await Promise.all([
+  const responses = await Promise.all([
     fetch('/api/transactions/categories'),
     fetch('/api/transactions'),
+    fetch('/api/points'),
+    fetch('/api/goals'),
   ])
-  const [categoriesData, transactionsData] = await Promise.all([
-    categoriesResponse.json(),
-    transactionsResponse.json(),
-  ])
+  const [categoriesData, transactionsData, pointsData, goalsData] =
+    await Promise.all(responses.map((response) => response.json()))
 
-  if (!categoriesResponse.ok) {
-    throw new Error(categoriesData.error || 'Could not load categories.')
-  }
-  if (!transactionsResponse.ok) {
-    throw new Error(transactionsData.error || 'Could not load transactions.')
+  const failedIndex = responses.findIndex((response) => !response.ok)
+  if (failedIndex !== -1) {
+    const data = [categoriesData, transactionsData, pointsData, goalsData][failedIndex]
+    throw new Error(data.error || 'Could not load your dashboard.')
   }
 
   return {
     categories: categoriesData.categories,
     transactions: transactionsData.transactions,
+    points: pointsData,
+    goals: goalsData.goals,
   }
 }
 
@@ -81,10 +89,36 @@ function App() {
   const [isLoadingTransactions, setIsLoadingTransactions] = useState(false)
   const [isSavingTransaction, setIsSavingTransaction] = useState(false)
   const [transactionMessage, setTransactionMessage] = useState('')
+  const [editingTransactionId, setEditingTransactionId] = useState(null)
+  const [transactionDraft, setTransactionDraft] = useState({
+    amount: '',
+    occurredAt: toLocalDateTime(),
+    notes: '',
+  })
+  const [points, setPoints] = useState(null)
+  const [goals, setGoals] = useState([])
+  const [isSavingGoal, setIsSavingGoal] = useState(false)
+  const [gameMessage, setGameMessage] = useState('')
+  const [isCheckingIn, setIsCheckingIn] = useState(false)
 
   const styleVariables = {
     '--page-background': siteConfig.backgroundColor,
     '--accent': siteConfig.accentColor,
+  }
+
+  function updatePoints(result) {
+    setPoints((summary) => ({
+      ...summary,
+      ...result,
+      checkedInToday: true,
+      recent: [
+        ...(result.events ?? []).map(({ kind, points: earned }) => ({
+          kind,
+          points: earned,
+        })),
+        ...(summary?.recent ?? []),
+      ].slice(0, 10),
+    }))
   }
 
   useEffect(() => {
@@ -134,6 +168,8 @@ function App() {
               setTransactionCategories(dashboardData.categories)
               setTransactions(dashboardData.transactions)
               setSelectedCategory(dashboardData.categories.spending[0] ?? '')
+              setPoints(dashboardData.points)
+              setGoals(dashboardData.goals)
             }
           } catch (error) {
             if (isActive) {
@@ -211,6 +247,8 @@ function App() {
         setTransactionCategories(dashboardData.categories)
         setTransactions(dashboardData.transactions)
         setSelectedCategory(dashboardData.categories.spending[0] ?? '')
+        setPoints(dashboardData.points)
+        setGoals(dashboardData.goals)
       } catch (error) {
         setTransactionMessage(
           error.message || 'Could not load your transactions.',
@@ -227,18 +265,15 @@ function App() {
 
   async function handleTransactionSubmit(event) {
     event.preventDefault()
-    const form = event.currentTarget
-    const formData = new FormData(form)
-    const amountCents = parseAmountCents(formData.get('amount'))
-    const localDateTime = String(formData.get('occurredAt') || '')
-    const occurredAt = new Date(localDateTime)
+    const amountCents = parseAmountCents(transactionDraft.amount)
+    const occurredAt = new Date(transactionDraft.occurredAt)
 
     if (amountCents === null) {
       setTransactionMessage('Enter a positive amount with up to two decimal places.')
       return
     }
 
-    if (!localDateTime || Number.isNaN(occurredAt.getTime())) {
+    if (!transactionDraft.occurredAt || Number.isNaN(occurredAt.getTime())) {
       setTransactionMessage('Enter a valid date and time.')
       return
     }
@@ -247,15 +282,19 @@ function App() {
     setTransactionMessage('')
 
     try {
-      const response = await fetch('/api/transactions', {
-        method: 'POST',
+      const response = await fetch(
+        editingTransactionId
+          ? `/api/transactions/${editingTransactionId}`
+          : '/api/transactions',
+        {
+        method: editingTransactionId ? 'PUT' : 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           amountCents,
           type: transactionType,
           category: selectedCategory,
           occurredAt: occurredAt.toISOString(),
-          notes: formData.get('notes'),
+          notes: transactionDraft.notes,
         }),
       })
       const data = await response.json()
@@ -265,20 +304,147 @@ function App() {
         return
       }
 
-      setTransactions((currentTransactions) =>
-        [...currentTransactions, data.transaction].sort(
+      setTransactions((currentTransactions) => {
+        const updated = editingTransactionId
+          ? currentTransactions.map((transaction) =>
+              transaction.id === data.transaction.id ? data.transaction : transaction,
+            )
+          : [...currentTransactions, data.transaction]
+        return updated.sort(
           (left, right) =>
             Date.parse(right.occurredAt) - Date.parse(left.occurredAt),
-        ),
+        )
+      })
+      if (data.points) {
+        updatePoints(data.points)
+      }
+      setTransactionMessage(
+        editingTransactionId ? 'Transaction updated.' : 'Transaction added.',
       )
-      setTransactionMessage('Transaction added.')
-      form.reset()
+      setEditingTransactionId(null)
+      setTransactionDraft({ amount: '', occurredAt: toLocalDateTime(), notes: '' })
       setTransactionType('spending')
       setSelectedCategory(transactionCategories.spending[0] ?? '')
     } catch {
       setTransactionMessage('Could not connect to the server. Please try again.')
     } finally {
       setIsSavingTransaction(false)
+    }
+  }
+
+  function startEditingTransaction(transaction) {
+    setEditingTransactionId(transaction.id)
+    setTransactionType(transaction.type)
+    setSelectedCategory(transaction.category)
+    setTransactionDraft({
+      amount: (transaction.amountCents / 100).toFixed(2),
+      occurredAt: toLocalDateTime(transaction.occurredAt),
+      notes: transaction.notes || '',
+    })
+    setTransactionMessage('')
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  function cancelEditingTransaction() {
+    setEditingTransactionId(null)
+    setTransactionDraft({ amount: '', occurredAt: toLocalDateTime(), notes: '' })
+    setTransactionType('spending')
+    setSelectedCategory(transactionCategories.spending[0] ?? '')
+    setTransactionMessage('')
+  }
+
+  async function handleGoalSubmit(event) {
+    event.preventDefault()
+    const form = event.currentTarget
+    const formData = new FormData(form)
+    const targetCents = parseAmountCents(formData.get('target'))
+    if (targetCents === null) {
+      setGameMessage('Enter a positive goal amount with up to two decimals.')
+      return
+    }
+
+    setIsSavingGoal(true)
+    setGameMessage('')
+    try {
+      const response = await fetch('/api/goals', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: formData.get('name'),
+          targetCents,
+        }),
+      })
+      const data = await response.json()
+      if (!response.ok) {
+        setGameMessage(data.error || 'Could not create this goal.')
+        return
+      }
+      setGoals((currentGoals) => [data.goal, ...currentGoals])
+      form.reset()
+      setGameMessage('Goal created.')
+    } catch {
+      setGameMessage('Could not connect to the server. Please try again.')
+    } finally {
+      setIsSavingGoal(false)
+    }
+  }
+
+  async function handleContributionSubmit(event, goal) {
+    event.preventDefault()
+    const form = event.currentTarget
+    const amountCents = parseAmountCents(new FormData(form).get('amount'))
+    if (amountCents === null) {
+      setGameMessage('Enter a positive contribution amount.')
+      return
+    }
+
+    setGameMessage('')
+    try {
+      const response = await fetch(`/api/goals/${goal.id}/contributions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ amountCents }),
+      })
+      const data = await response.json()
+      if (!response.ok) {
+        setGameMessage(data.error || 'Could not add to this goal.')
+        return
+      }
+      setGoals((currentGoals) =>
+        currentGoals.map((item) => item.id === goal.id ? data.goal : item),
+      )
+      updatePoints(data.points)
+      setGameMessage(
+        data.points.earned
+          ? `Nice! You earned ${data.points.earned} points.`
+          : 'Contribution added.',
+      )
+      form.reset()
+    } catch {
+      setGameMessage('Could not connect to the server. Please try again.')
+    }
+  }
+
+  async function handleCheckIn() {
+    setIsCheckingIn(true)
+    setGameMessage('')
+    try {
+      const response = await fetch('/api/points/check-in', { method: 'POST' })
+      const data = await response.json()
+      if (!response.ok) {
+        setGameMessage(data.error || 'Could not check in.')
+        return
+      }
+      updatePoints(data.points)
+      setGameMessage(
+        data.points.alreadyCheckedIn
+          ? 'You already checked in today. Keep your streak going!'
+          : `Checked in! You earned ${data.points.earned} points.`,
+      )
+    } catch {
+      setGameMessage('Could not connect to the server. Please try again.')
+    } finally {
+      setIsCheckingIn(false)
     }
   }
 
@@ -294,7 +460,11 @@ function App() {
       setTransactionCategories({ spending: [], income: [] })
       setTransactionType('spending')
       setSelectedCategory('')
+      setPoints(null)
+      setGoals([])
+      setEditingTransactionId(null)
       setTransactionMessage('')
+      setGameMessage('')
       navigate('/login')
     } catch {
       setMessage('Could not sign out. Please try again.')
@@ -334,8 +504,135 @@ function App() {
 
           {user && (
             <>
+              {points && (
+                <section className="game-panel" aria-labelledby="game-title">
+                  <div className="game-summary">
+                    <div>
+                      <p className="eyebrow">Your progress</p>
+                      <h2 id="game-title">Level {points.level.level}</h2>
+                    </div>
+                    <div className="points-total">
+                      <strong>{points.totalPoints}</strong>
+                      <span>points</span>
+                    </div>
+                    <div className="streak-total">
+                      <strong>{points.streak}</strong>
+                      <span>day streak</span>
+                    </div>
+                  </div>
+                  <div
+                    className="level-progress"
+                    role="progressbar"
+                    aria-label="Progress to next level"
+                    aria-valuemin="0"
+                    aria-valuemax={points.level.pointsNeeded}
+                    aria-valuenow={points.level.pointsIntoLevel}
+                  >
+                    <span
+                      style={{
+                        width: `${Math.min(
+                          100,
+                          (points.level.pointsIntoLevel / points.level.pointsNeeded) * 100,
+                        )}%`,
+                      }}
+                    />
+                  </div>
+                  <p className="progress-caption">
+                    {points.level.pointsToNext} points to level {points.level.level + 1}
+                  </p>
+                  <div className="check-in-row">
+                    <button
+                      className="secondary-button"
+                      disabled={isCheckingIn || points.checkedInToday}
+                      onClick={handleCheckIn}
+                      type="button"
+                    >
+                      {points.checkedInToday
+                        ? 'Checked in today'
+                        : isCheckingIn
+                          ? 'Checking in...'
+                          : 'No-spend check-in (+5)'}
+                    </button>
+                    <p className="game-message" aria-live="polite">{gameMessage}</p>
+                  </div>
+                  {points.recent.length > 0 && (
+                    <p className="recent-points">
+                      Latest: {points.recent.slice(0, 3).map((event) =>
+                        `${event.points} pts · ${event.kind.replaceAll('_', ' ')}`,
+                      ).join('  /  ')}
+                    </p>
+                  )}
+                </section>
+              )}
+
+              <section className="transaction-panel goals-panel" aria-labelledby="goals-title">
+                <div className="transactions-heading">
+                  <h2 id="goals-title">Savings goals</h2>
+                  <span>{goals.filter((goal) => !goal.completed).length} active</span>
+                </div>
+                <form className="goal-create-form" onSubmit={handleGoalSubmit}>
+                  <input aria-label="Goal name" maxLength="60" name="name" placeholder="What are you saving for?" required />
+                  <input
+                    aria-label="Goal target amount"
+                    inputMode="decimal"
+                    min="0.01"
+                    name="target"
+                    onInput={(event) => limitAmountToTwoDecimals(event.currentTarget)}
+                    placeholder="Target ($)"
+                    required
+                    step="0.01"
+                    type="number"
+                  />
+                  <button className="secondary-button" disabled={isSavingGoal} type="submit">
+                    {isSavingGoal ? 'Adding...' : 'Add goal'}
+                  </button>
+                </form>
+                {goals.length === 0 ? (
+                  <p className="transactions-empty">Set a goal and build up your savings.</p>
+                ) : (
+                  <div className="goal-list">
+                    {goals.map((goal) => (
+                      <article className="goal-item" key={goal.id}>
+                        <div className="goal-heading">
+                          <strong>{goal.name}</strong>
+                          <span>{goal.completed ? 'Complete!' : `${goal.percent}%`}</span>
+                        </div>
+                        <div className="level-progress goal-progress">
+                          <span style={{ width: `${goal.percent}%` }} />
+                        </div>
+                        <p>
+                          {currencyFormatter.format(goal.savedCents / 100)} of{' '}
+                          {currencyFormatter.format(goal.targetCents / 100)}
+                        </p>
+                        {!goal.completed && (
+                          <form
+                            className="contribution-form"
+                            onSubmit={(event) => handleContributionSubmit(event, goal)}
+                          >
+                            <input
+                              aria-label={`Add to ${goal.name}`}
+                              inputMode="decimal"
+                              min="0.01"
+                              name="amount"
+                              onInput={(event) => limitAmountToTwoDecimals(event.currentTarget)}
+                              placeholder="Add amount ($)"
+                              required
+                              step="0.01"
+                              type="number"
+                            />
+                            <button className="text-button" type="submit">Add savings</button>
+                          </form>
+                        )}
+                      </article>
+                    ))}
+                  </div>
+                )}
+              </section>
+
               <section className="transaction-panel" aria-labelledby="transaction-form-title">
-                <h2 id="transaction-form-title">Log a transaction</h2>
+                <h2 id="transaction-form-title">
+                  {editingTransactionId ? 'Edit transaction' : 'Log a transaction'}
+                </h2>
                 <form className="transaction-form" onSubmit={handleTransactionSubmit}>
                   <div className="transaction-field">
                     <label htmlFor="transactionAmount">Amount (USD)</label>
@@ -343,12 +640,13 @@ function App() {
                       id="transactionAmount"
                       inputMode="decimal"
                       min="0.01"
-                      name="amount"
                       onInput={(event) => limitAmountToTwoDecimals(event.currentTarget)}
+                      onChange={(event) => setTransactionDraft((draft) => ({ ...draft, amount: event.target.value }))}
                       placeholder="0.00"
                       required
                       step="0.01"
                       type="number"
+                      value={transactionDraft.amount}
                     />
                   </div>
 
@@ -393,9 +691,10 @@ function App() {
                     <label htmlFor="transactionDateTime">Date and time</label>
                     <input
                       id="transactionDateTime"
-                      name="occurredAt"
+                      onChange={(event) => setTransactionDraft((draft) => ({ ...draft, occurredAt: event.target.value }))}
                       required
                       type="datetime-local"
+                      value={transactionDraft.occurredAt}
                     />
                   </div>
 
@@ -404,8 +703,9 @@ function App() {
                     <textarea
                       id="transactionNotes"
                       maxLength="1000"
-                      name="notes"
+                      onChange={(event) => setTransactionDraft((draft) => ({ ...draft, notes: event.target.value }))}
                       rows="2"
+                      value={transactionDraft.notes}
                     />
                   </div>
 
@@ -418,8 +718,21 @@ function App() {
                     }
                     type="submit"
                   >
-                    {isSavingTransaction ? 'Saving...' : 'Add transaction'}
+                    {isSavingTransaction
+                      ? 'Saving...'
+                      : editingTransactionId
+                        ? 'Save changes'
+                        : 'Add transaction'}
                   </button>
+                  {editingTransactionId && (
+                    <button
+                      className="cancel-edit-button"
+                      onClick={cancelEditingTransaction}
+                      type="button"
+                    >
+                      Cancel
+                    </button>
+                  )}
                 </form>
                 <p aria-live="polite" className="transaction-message">
                   {isLoadingTransactions
@@ -446,6 +759,7 @@ function App() {
                           <th scope="col">Category</th>
                           <th className="amount-column" scope="col">Amount</th>
                           <th scope="col">Notes</th>
+                          <th scope="col"><span className="visually-hidden">Actions</span></th>
                         </tr>
                       </thead>
                       <tbody>
@@ -460,6 +774,15 @@ function App() {
                               {currencyFormatter.format(transaction.amountCents / 100)}
                             </td>
                             <td>{transaction.notes || '-'}</td>
+                            <td>
+                              <button
+                                className="text-button"
+                                onClick={() => startEditingTransaction(transaction)}
+                                type="button"
+                              >
+                                Edit
+                              </button>
+                            </td>
                           </tr>
                         ))}
                       </tbody>
