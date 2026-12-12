@@ -4,12 +4,15 @@
     "workspaces": [
         "frontend",
         "backend/auth-service",
-        "backend/finance-service"
+        "backend/finance-service",
+        "backend/api-gateway",
+        "backend/ai-agent-service"
     ],
     "scripts": {
-        "dev": "concurrently -n AUTH,FINANCE,UI -c cyan,green,yellow \"npm --workspace backend/auth-service run dev\" \"npm --workspace backend/finance-service run dev\" \"npm --workspace frontend run dev\"",
-        "start": "concurrently -n AUTH,FINANCE,UI -c cyan,green,yellow \"npm --workspace backend/auth-service start\" \"npm --workspace backend/finance-service start\" \"npm --workspace frontend run dev\"",
-        "lint:api": "npx @redocly/cli lint backend/api-gateway/openapi.yaml backend/finance-service/openapi.yaml backend/ai-agent-service/openapi.yaml"
+        "install-all": "npm install",
+        "dev": "concurrently -n AUTH,FINANCE,AI,GATEWAY,UI -c cyan,green,magenta,blue,yellow \"npm --workspace backend/auth-service run dev\" \"npm --workspace backend/finance-service run dev\" \"node backend/ai-agent-service/server.js\" \"node backend/api-gateway/server.js\" \"npm --workspace frontend run dev\"",
+        "start": "concurrently -n AUTH,FINANCE,AI,GATEWAY,UI -c cyan,green,magenta,blue,yellow \"npm --workspace backend/auth-service start\" \"npm --workspace backend/finance-service start\" \"node backend/ai-agent-service/server.js\" \"node backend/api-gateway/server.js\" \"npm --workspace frontend run dev\"",
+        "lint:api": "npx @redocly/cli lint backend/api-gateway/openapi.yaml backend/auth-service/openapi.yaml backend/finance-service/openapi.yaml backend/ai-agent-service/openapi.yaml"
     },
     "devDependencies": {
         "concurrently": "^9.0.0"

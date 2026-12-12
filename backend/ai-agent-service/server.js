@@ -41,10 +41,13 @@ app.post('/coach', async (req, res) => {
         return res.status(400).json({ error: 'Please provide a goal between 3 and 500 characters in length.' });
     }
 
+    const userId = req.headers['x-user-id'] || '1';
+
     try {
-        const result = await runAgent(goal.trim());
+        const result = await runAgent(goal.trim(), userId);
         return res.json(result);
     } catch (error) {
+        console.error('AI Coach error:', error)
         if (error?.status == 429) {
             return res.status(429).json({ error: 'AI rate limit reached. Please wait 30 seconds and try again.' });
         }

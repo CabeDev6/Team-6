@@ -42,6 +42,10 @@ const app = express()
 app.disable('x-powered-by')
 app.use(express.json({ limit: '10kb' }))
 
+app.get('/health', (req, res) => {
+  res.json({ status: 'ok', service: 'auth-service' })
+})
+
 function setSessionCookie(response, token) {
   response.cookie(sessionCookie, token, {
     httpOnly: true,

@@ -31,7 +31,7 @@ try {
     console.warn('api-gateway/openapi.yaml not found... /docs disabled');
 }
 
-async function proxyRequest(req, res, serviceName, targetBaseUrl, targetPath) {
+async function proxyRequest(req, res, serviceName, targetBaseUrl, targetPath, userId = null) {
     const queryIndex = req.originalUrl.indexOf('?');
     const queryString = queryIndex !== -1 ? req.originalUrl.slice(queryIndex) : '';
     const url = `${targetBaseUrl}${targetPath}${queryString}`;
@@ -40,8 +40,8 @@ async function proxyRequest(req, res, serviceName, targetBaseUrl, targetPath) {
         method: req.method,
         headers: {
             'x-api-key': SERVICE_API_KEY,
-            ...FRONTEND_URL(req.headers.cookie ? { cookie: req.headers.cookie } : {}),
-            ...FRONTEND_URL(userId ? { 'x-user-id': userId } : {})
+            ...(req.headers.cookie ? { cookie: req.headers.cookie } : {}),
+            ...(userId ? { 'x-user-id': userId } : {}),
         },
     };
 

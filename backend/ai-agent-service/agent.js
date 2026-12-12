@@ -18,7 +18,7 @@ function validateOutput(obj) {
     );
 }
 
-export async function runAgent(userGoal) {
+export async function runAgent(userGoal, userId = '1') {
     if (process.env.AI_MODE === 'mock') {
         return {
             summary: `Mock savings plan for goal: "${userGoal}". You are on track to meet your goal if you cancel $25/mo worth of subscriptions!`,
@@ -45,7 +45,7 @@ export async function runAgent(userGoal) {
     }
 
     const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
-    const model = process.env.GROQ_MODEL || 'llama-3.3-70b-versatile';
+    const model = process.env.GROQ_MODEL || 'qwen/qwen3.8-27b';
     const toolsUsed = [];
 
     const messages = [
@@ -62,8 +62,13 @@ export async function runAgent(userGoal) {
         messages.push(msg);
 
         if (!msg.tool_calls || msg.tool_calls.length === 0) {
-            const cleanedMsg = msg.content.replace(/```json|```/g, '').trim();
-            const parsedMsg = JSON.parse(cleanedMsg);
+            const raw = (msg.content || '').replace(/```json|```/g, '').trim();
+            const start = raw.indexOf('{');
+            const end = raw.lastIndexOf('}');
+            if (start === -1 || end === -1) {
+                throw new Error(`Model did not return JSON: ${raw.slice(0, 120)}`);
+            }
+            const parsedMsg = JSON.parse(raw.slice(start, end + 1));
             if (!validateOutput(parsedMsg)) {
                 throw new Error('AI output did not pass validation.');
             }
@@ -76,7 +81,7 @@ export async function runAgent(userGoal) {
             toolsUsed.push({ tool: name, args });
 
             const handler = toolHandlers[name];
-            const result = handler ? await handler(args) : { error: `Unknown tool: "${name}" used.` };
+            const result = handler ? await handler(args, userId) : { error: `Unknown tool: "${name}" used.` };
 
             messages.push({
                 role: 'tool',
