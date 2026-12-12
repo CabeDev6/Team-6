@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import siteConfig from './config/siteConfig.js'
 import './App.css'
+import AiCoach from './AiCoach.jsx'
 
 function resolvePath(pathname) {
   return ['/dashboard', '/goals', '/transactions'].includes(pathname)
@@ -50,13 +51,12 @@ function normalizeSignedAmount(value) {
     return sign
   }
 
-  return `${sign}${dollars || '0'}${
-    cents !== undefined
-      ? `.${cents}`
-      : decimalOnly
-        ? `.${decimalCents}`
-        : ''
-  }`
+  return `${sign}${dollars || '0'}${cents !== undefined
+    ? `.${cents}`
+    : decimalOnly
+      ? `.${decimalCents}`
+      : ''
+    }`
 }
 
 function limitAmountToTwoDecimals(input) {
@@ -360,16 +360,16 @@ function App() {
           ? `/api/transactions/${editingTransactionId}`
           : '/api/transactions',
         {
-        method: editingTransactionId ? 'PUT' : 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          amountCents: parsedAmount.amountCents,
-          type: parsedAmount.type ?? transactionType,
-          category: selectedCategory,
-          occurredAt: occurredAt.toISOString(),
-          notes: transactionDraft.notes,
-        }),
-      })
+          method: editingTransactionId ? 'PUT' : 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            amountCents: parsedAmount.amountCents,
+            type: parsedAmount.type ?? transactionType,
+            category: selectedCategory,
+            occurredAt: occurredAt.toISOString(),
+            notes: transactionDraft.notes,
+          }),
+        })
       const data = await response.json()
 
       if (!response.ok) {
@@ -380,8 +380,8 @@ function App() {
       setTransactions((currentTransactions) => {
         const updated = editingTransactionId
           ? currentTransactions.map((transaction) =>
-              transaction.id === data.transaction.id ? data.transaction : transaction,
-            )
+            transaction.id === data.transaction.id ? data.transaction : transaction,
+          )
           : [...currentTransactions, data.transaction]
         return updated.sort(
           (left, right) =>
@@ -892,6 +892,8 @@ function App() {
                   )}
                 </section>
               )}
+
+              <AiCoach />
 
               {featuredGoal && (
                 <section className="featured-goal-section" aria-labelledby="featured-goal-title">
