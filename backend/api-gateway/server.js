@@ -97,8 +97,8 @@ app.get('/api/health', async (req, res) => {
 app.post('/api/assistant/coach', (req, res) => proxyRequest(req, res, 'ai', SERVICES.ai, '/coach'));
 
 //finance service routes
-app.all('/api/transactions', (req, res) => proxyRequest(req, res, 'finance', SERVICES.finance, '/transactions'));
-app.all('/api/transactions/:id', (req, res) => proxyRequest(req, res, 'finance', SERVICES.finance, `/transactions/${req.params.id}`));
+app.all('/api/transactions', (req, res) => proxyRequest(req, res, 'finance', SERVICES.finance, '/api/transactions'));
+app.all('/api/transactions/:id', (req, res) => proxyRequest(req, res, 'finance', SERVICES.finance, `/api/transactions/${req.params.id}`));
 app.all('/api/goals', (req, res) => proxyRequest(req, res, 'finance', SERVICES.finance, '/goals'));
 app.all('/api/goals/:id', (req, res) => proxyRequest(req, res, 'finance', SERVICES.finance, `/goals/${req.params.id}`));
 app.all('/api/points', (req, res) => proxyRequest(req, res, 'finance', SERVICES.finance, '/points'));
