@@ -221,6 +221,8 @@ function App() {
     window.history.pushState({}, '', path)
     setPathname(path)
     setMessage('')
+    setGameMessage('')
+    setTransactionMessage('')
   }
 
   function togglePinnedGoal(goalId) {
@@ -931,6 +933,22 @@ function App() {
                 </div>
                 {renderTransactionTable(transactions)}
               </section>
+            </section>
+          )}
+
+          {!user && (
+            <section className="page-view session-error" aria-labelledby="session-error-title">
+              <h1 id="session-error-title">Welcome to Mintage</h1>
+              <p aria-live="polite">
+                {message || 'Sign in to view your account.'}
+              </p>
+              <button
+                className="secondary-button"
+                onClick={() => navigate('/login')}
+                type="button"
+              >
+                Go to sign in
+              </button>
             </section>
           )}
         </div>

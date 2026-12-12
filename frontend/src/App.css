@@ -123,6 +123,7 @@
 
 .dashboard-page {
   padding: 0 24px 48px;
+  overflow-x: clip;
   background:
     radial-gradient(ellipse at top left, rgb(255 255 255 / 28%), transparent 42%),
     var(--page-background);
@@ -258,33 +259,12 @@
   letter-spacing: -0.04em;
 }
 
-.dashboard-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 24px;
-  margin-bottom: 24px;
-}
-
-.dashboard-header p {
-  margin: 8px 0 0;
-  color: #3e4835;
-}
-
-.dashboard-header .account-button {
-  width: auto;
-  margin: 0;
-  padding: 9px 14px;
-  border: 1px solid rgb(52 58 46 / 20%);
-  border-radius: 8px;
-  color: #343a2e;
-  text-decoration: none;
-}
-
 .dashboard-view,
 .page-view {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 20px;
+  min-width: 0;
 }
 
 .page-intro {
@@ -351,6 +331,7 @@
 }
 
 .transaction-panel {
+  min-width: 0;
   margin-top: 20px;
   padding: 22px;
   border: 1px solid rgb(65 77 51 / 8%);
@@ -460,6 +441,9 @@
 }
 
 .transaction-table-scroll {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
   margin-top: 14px;
   overflow-x: auto;
 }
