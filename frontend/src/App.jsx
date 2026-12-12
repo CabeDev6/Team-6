@@ -3,7 +3,9 @@ import siteConfig from './config/siteConfig.js'
 import './App.css'
 
 function resolvePath(pathname) {
-  return pathname === '/dashboard' ? '/dashboard' : '/login'
+  return ['/dashboard', '/goals', '/transactions'].includes(pathname)
+    ? pathname
+    : '/login'
 }
 
 function parseAmountCents(value) {
@@ -39,6 +41,13 @@ function toLocalDateTime(value = new Date()) {
   return new Date(date.getTime() - date.getTimezoneOffset() * 60_000)
     .toISOString()
     .slice(0, 16)
+}
+
+function getPinnedGoalId(username) {
+  const storedGoalId = window.localStorage.getItem(
+    `mintage:pinned-goal:${username}`,
+  )
+  return storedGoalId ? Number(storedGoalId) : null
 }
 
 async function fetchDashboardData() {
@@ -97,6 +106,7 @@ function App() {
   })
   const [points, setPoints] = useState(null)
   const [goals, setGoals] = useState([])
+  const [pinnedGoalId, setPinnedGoalId] = useState(null)
   const [isSavingGoal, setIsSavingGoal] = useState(false)
   const [gameMessage, setGameMessage] = useState('')
   const [isCheckingIn, setIsCheckingIn] = useState(false)
@@ -121,6 +131,11 @@ function App() {
     }))
   }
 
+  const featuredGoal =
+    goals.find((goal) => goal.id === pinnedGoalId) ??
+    goals.find((goal) => !goal.completed) ??
+    goals[0]
+
   useEffect(() => {
     function syncPath() {
       const nextPath = resolvePath(window.location.pathname)
@@ -142,7 +157,7 @@ function App() {
       try {
         const response = await fetch('/api/auth/me')
         if (response.status === 401) {
-          if (window.location.pathname === '/dashboard') {
+          if (window.location.pathname !== '/login') {
             window.history.replaceState({}, '', '/login')
             setPathname('/login')
           }
@@ -156,7 +171,9 @@ function App() {
 
         if (isActive) {
           setUser(data.user)
-          if (window.location.pathname !== '/dashboard') {
+          setPinnedGoalId(getPinnedGoalId(data.user.username))
+          const nextPath = resolvePath(window.location.pathname)
+          if (nextPath === '/login') {
             window.history.replaceState({}, '', '/dashboard')
             setPathname('/dashboard')
           }
@@ -206,6 +223,21 @@ function App() {
     setMessage('')
   }
 
+  function togglePinnedGoal(goalId) {
+    const nextGoalId = pinnedGoalId === goalId ? null : goalId
+    setPinnedGoalId(nextGoalId)
+    if (!user?.username) {
+      return
+    }
+
+    const storageKey = `mintage:pinned-goal:${user.username}`
+    if (nextGoalId === null) {
+      window.localStorage.removeItem(storageKey)
+    } else {
+      window.localStorage.setItem(storageKey, String(nextGoalId))
+    }
+  }
+
   async function handleSubmit(event) {
     event.preventDefault()
     const formData = new FormData(event.currentTarget)
@@ -240,6 +272,7 @@ function App() {
       }
 
       setUser(data.user)
+      setPinnedGoalId(getPinnedGoalId(data.user.username))
       navigate('/dashboard')
       setIsLoadingTransactions(true)
       try {
@@ -333,6 +366,9 @@ function App() {
   }
 
   function startEditingTransaction(transaction) {
+    if (pathname !== '/dashboard') {
+      navigate('/dashboard')
+    }
     setEditingTransactionId(transaction.id)
     setTransactionType(transaction.type)
     setSelectedCategory(transaction.category)
@@ -462,6 +498,7 @@ function App() {
       setSelectedCategory('')
       setPoints(null)
       setGoals([])
+      setPinnedGoalId(null)
       setEditingTransactionId(null)
       setTransactionMessage('')
       setGameMessage('')
@@ -471,7 +508,218 @@ function App() {
     }
   }
 
-  if (pathname === '/dashboard') {
+  function renderTransactionForm() {
+    return (
+      <section className="transaction-panel" aria-labelledby="transaction-form-title">
+        <h2 id="transaction-form-title">
+          {editingTransactionId ? 'Edit transaction' : 'Log a transaction'}
+        </h2>
+        <form className="transaction-form" onSubmit={handleTransactionSubmit}>
+          <div className="transaction-field">
+            <label htmlFor="transactionAmount">Amount (USD)</label>
+            <input
+              id="transactionAmount"
+              inputMode="decimal"
+              min="0.01"
+              onInput={(event) => limitAmountToTwoDecimals(event.currentTarget)}
+              onChange={(event) => setTransactionDraft((draft) => ({ ...draft, amount: event.target.value }))}
+              placeholder="0.00"
+              required
+              step="0.01"
+              type="number"
+              value={transactionDraft.amount}
+            />
+          </div>
+
+          <div className="transaction-field">
+            <label htmlFor="transactionType">Type</label>
+            <select
+              id="transactionType"
+              name="type"
+              onChange={(event) => {
+                const nextType = event.target.value
+                setTransactionType(nextType)
+                setSelectedCategory(transactionCategories[nextType][0] ?? '')
+              }}
+              value={transactionType}
+            >
+              <option value="spending">Spending</option>
+              <option value="income">Income</option>
+            </select>
+          </div>
+
+          <div className="transaction-field">
+            <label htmlFor="transactionCategory">Category</label>
+            <select
+              disabled={transactionCategories[transactionType].length === 0}
+              id="transactionCategory"
+              name="category"
+              onChange={(event) => setSelectedCategory(event.target.value)}
+              required
+              value={selectedCategory}
+            >
+              {transactionCategories[transactionType].map((category) => (
+                <option key={category} value={category}>
+                  {category}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="transaction-field">
+            <label htmlFor="transactionDateTime">Date and time</label>
+            <input
+              id="transactionDateTime"
+              onChange={(event) => setTransactionDraft((draft) => ({ ...draft, occurredAt: event.target.value }))}
+              required
+              type="datetime-local"
+              value={transactionDraft.occurredAt}
+            />
+          </div>
+
+          <div className="transaction-field transaction-notes-field">
+            <label htmlFor="transactionNotes">Notes (optional)</label>
+            <textarea
+              id="transactionNotes"
+              maxLength="1000"
+              onChange={(event) => setTransactionDraft((draft) => ({ ...draft, notes: event.target.value }))}
+              rows="2"
+              value={transactionDraft.notes}
+            />
+          </div>
+
+          <button
+            className="login-button transaction-submit"
+            disabled={
+              isSavingTransaction ||
+              isLoadingTransactions ||
+              transactionCategories[transactionType].length === 0
+            }
+            type="submit"
+          >
+            {isSavingTransaction
+              ? 'Saving...'
+              : editingTransactionId
+                ? 'Save changes'
+                : 'Add transaction'}
+          </button>
+          {editingTransactionId && (
+            <button
+              className="cancel-edit-button"
+              onClick={cancelEditingTransaction}
+              type="button"
+            >
+              Cancel
+            </button>
+          )}
+        </form>
+        <p aria-live="polite" className="transaction-message">
+          {isLoadingTransactions
+            ? 'Loading your transactions...'
+            : transactionMessage}
+        </p>
+      </section>
+    )
+  }
+
+  function renderTransactionTable(transactionList) {
+    if (transactionList.length === 0 && !isLoadingTransactions) {
+      return <p className="transactions-empty">No transactions yet.</p>
+    }
+
+    return (
+      <div className="transaction-table-scroll">
+        <table className="transaction-table">
+          <thead>
+            <tr>
+              <th scope="col">Date and time</th>
+              <th scope="col">Type</th>
+              <th scope="col">Category</th>
+              <th className="amount-column" scope="col">Amount</th>
+              <th scope="col">Notes</th>
+              <th scope="col"><span className="visually-hidden">Actions</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            {transactionList.map((transaction) => (
+              <tr key={transaction.id}>
+                <td>{new Date(transaction.occurredAt).toLocaleString()}</td>
+                <td>{transaction.type === 'spending' ? 'Spending' : 'Income'}</td>
+                <td>{transaction.category}</td>
+                <td className="amount-column">
+                  {currencyFormatter.format(transaction.amountCents / 100)}
+                </td>
+                <td>{transaction.notes || '-'}</td>
+                <td>
+                  <button
+                    className="text-button"
+                    onClick={() => startEditingTransaction(transaction)}
+                    type="button"
+                  >
+                    Edit
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    )
+  }
+
+  function renderGoalCard(goal, isFeatured = false) {
+    const isPinned = goal.id === pinnedGoalId
+    return (
+      <article className={`goal-item${isFeatured ? ' featured-goal' : ''}`} key={goal.id}>
+        <div className="goal-heading">
+          <strong>{goal.name}</strong>
+          <span>{goal.completed ? 'Complete!' : `${goal.percent}%`}</span>
+        </div>
+        <div
+          className="level-progress goal-progress"
+          role="progressbar"
+          aria-label={`${goal.name} progress`}
+          aria-valuemin="0"
+          aria-valuemax="100"
+          aria-valuenow={goal.percent}
+        >
+          <span style={{ width: `${goal.percent}%` }} />
+        </div>
+        <p>
+          {currencyFormatter.format(goal.savedCents / 100)} of{' '}
+          {currencyFormatter.format(goal.targetCents / 100)}
+        </p>
+        {!goal.completed && (
+          <form
+            className="contribution-form"
+            onSubmit={(event) => handleContributionSubmit(event, goal)}
+          >
+            <input
+              aria-label={`Add to ${goal.name}`}
+              inputMode="decimal"
+              min="0.01"
+              name="amount"
+              onInput={(event) => limitAmountToTwoDecimals(event.currentTarget)}
+              placeholder="Add amount ($)"
+              required
+              step="0.01"
+              type="number"
+            />
+            <button className="text-button" type="submit">Add savings</button>
+          </form>
+        )}
+        <button
+          className="text-button pin-button"
+          onClick={() => togglePinnedGoal(goal.id)}
+          type="button"
+        >
+          {isPinned ? 'Unpin from dashboard' : 'Pin to dashboard'}
+        </button>
+      </article>
+    )
+  }
+
+  if (pathname !== '/login') {
     if (isCheckingSession) {
       return (
         <main className="dashboard-page" style={styleVariables}>
@@ -484,26 +732,47 @@ function App() {
 
     return (
       <main className="dashboard-page" style={styleVariables}>
-        <div className="dashboard-content">
-          <div className="dashboard-header">
-            <div>
-              <h1>Dashboard</h1>
-              {user && <p>Signed in as {user.username}</p>}
-              {!user && <p aria-live="polite">{message}</p>}
-            </div>
-            {user ? (
-              <button className="account-button" onClick={handleLogout} type="button">
-                Sign out
-              </button>
-            ) : (
-              <button className="account-button" onClick={() => navigate('/login')} type="button">
-                Go to sign in
-              </button>
-            )}
+        <header className="app-banner">
+          <div className="banner-inner">
+            <button
+              className="banner-brand"
+              onClick={() => navigate('/dashboard')}
+              type="button"
+            >
+              Mintage
+            </button>
+            <nav aria-label="Main navigation" className="primary-nav">
+              {[
+                ['/dashboard', 'Dashboard'],
+                ['/goals', 'Goals'],
+                ['/transactions', 'Transactions'],
+              ].map(([path, label]) => (
+                <button
+                  aria-current={pathname === path ? 'page' : undefined}
+                  className={pathname === path ? 'active' : ''}
+                  key={path}
+                  onClick={() => navigate(path)}
+                  type="button"
+                >
+                  {label}
+                </button>
+              ))}
+            </nav>
+            <button className="sign-out-button" onClick={handleLogout} type="button">
+              Sign out
+            </button>
           </div>
+        </header>
 
-          {user && (
-            <>
+        <div className="dashboard-content">
+          {user && pathname === '/dashboard' && (
+            <div className="dashboard-view">
+              <section className="welcome-section">
+                <p className="welcome-kicker">Your money, your momentum</p>
+                <h1>Welcome{user.username ? `, ${user.username}` : ''}!</h1>
+                <p>Keep an eye on your progress and make your next money move.</p>
+              </section>
+
               {points && (
                 <section className="game-panel" aria-labelledby="game-title">
                   <div className="game-summary">
@@ -565,13 +834,57 @@ function App() {
                 </section>
               )}
 
-              <section className="transaction-panel goals-panel" aria-labelledby="goals-title">
-                <div className="transactions-heading">
-                  <h2 id="goals-title">Savings goals</h2>
-                  <span>{goals.filter((goal) => !goal.completed).length} active</span>
+              {featuredGoal && (
+                <section className="featured-goal-section" aria-labelledby="featured-goal-title">
+                  <div className="section-heading">
+                    <div>
+                      <p className="section-kicker">Your focus</p>
+                      <h2 id="featured-goal-title">Featured goal</h2>
+                    </div>
+                    <button className="text-button" onClick={() => navigate('/goals')} type="button">
+                      All goals
+                    </button>
+                  </div>
+                  {renderGoalCard(featuredGoal, true)}
+                </section>
+              )}
+
+              <section className="transaction-panel" aria-labelledby="transactions-title">
+                <div className="section-heading">
+                  <div>
+                    <p className="section-kicker">Keep things up to date</p>
+                    <h2 id="transactions-title">Transactions</h2>
+                  </div>
+                  <button className="text-button" onClick={() => navigate('/transactions')} type="button">
+                    View all
+                  </button>
                 </div>
+                {renderTransactionForm()}
+                <div className="transactions-heading recent-heading">
+                  <h3>Recent activity</h3>
+                  <span>{transactions.length} total</span>
+                </div>
+                {renderTransactionTable(transactions.slice(0, 5))}
+              </section>
+            </div>
+          )}
+
+          {user && pathname === '/goals' && (
+            <section className="page-view" aria-labelledby="goals-page-title">
+              <div className="page-intro">
+                <p className="section-kicker">Plan what matters</p>
+                <h1 id="goals-page-title">Your goals</h1>
+                <p>Create a goal, pin one to your dashboard, and add savings as you go.</p>
+              </div>
+              <section className="transaction-panel" aria-label="Create a savings goal">
                 <form className="goal-create-form" onSubmit={handleGoalSubmit}>
-                  <input aria-label="Goal name" maxLength="60" name="name" placeholder="What are you saving for?" required />
+                  <input
+                    aria-label="Goal name"
+                    maxLength="60"
+                    name="name"
+                    placeholder="What are you saving for?"
+                    required
+                  />
                   <input
                     aria-label="Goal target amount"
                     inputMode="decimal"
@@ -587,210 +900,38 @@ function App() {
                     {isSavingGoal ? 'Adding...' : 'Add goal'}
                   </button>
                 </form>
-                {goals.length === 0 ? (
-                  <p className="transactions-empty">Set a goal and build up your savings.</p>
-                ) : (
-                  <div className="goal-list">
-                    {goals.map((goal) => (
-                      <article className="goal-item" key={goal.id}>
-                        <div className="goal-heading">
-                          <strong>{goal.name}</strong>
-                          <span>{goal.completed ? 'Complete!' : `${goal.percent}%`}</span>
-                        </div>
-                        <div className="level-progress goal-progress">
-                          <span style={{ width: `${goal.percent}%` }} />
-                        </div>
-                        <p>
-                          {currencyFormatter.format(goal.savedCents / 100)} of{' '}
-                          {currencyFormatter.format(goal.targetCents / 100)}
-                        </p>
-                        {!goal.completed && (
-                          <form
-                            className="contribution-form"
-                            onSubmit={(event) => handleContributionSubmit(event, goal)}
-                          >
-                            <input
-                              aria-label={`Add to ${goal.name}`}
-                              inputMode="decimal"
-                              min="0.01"
-                              name="amount"
-                              onInput={(event) => limitAmountToTwoDecimals(event.currentTarget)}
-                              placeholder="Add amount ($)"
-                              required
-                              step="0.01"
-                              type="number"
-                            />
-                            <button className="text-button" type="submit">Add savings</button>
-                          </form>
-                        )}
-                      </article>
-                    ))}
-                  </div>
-                )}
+                <p className="game-message goal-message" aria-live="polite">{gameMessage}</p>
               </section>
+              {goals.length === 0 ? (
+                <p className="transactions-empty">No goals yet. Create one to start saving.</p>
+              ) : (
+                <div className="goal-list goals-page-list">
+                  {goals.map((goal) => renderGoalCard(goal))}
+                </div>
+              )}
+            </section>
+          )}
 
-              <section className="transaction-panel" aria-labelledby="transaction-form-title">
-                <h2 id="transaction-form-title">
-                  {editingTransactionId ? 'Edit transaction' : 'Log a transaction'}
-                </h2>
-                <form className="transaction-form" onSubmit={handleTransactionSubmit}>
-                  <div className="transaction-field">
-                    <label htmlFor="transactionAmount">Amount (USD)</label>
-                    <input
-                      id="transactionAmount"
-                      inputMode="decimal"
-                      min="0.01"
-                      onInput={(event) => limitAmountToTwoDecimals(event.currentTarget)}
-                      onChange={(event) => setTransactionDraft((draft) => ({ ...draft, amount: event.target.value }))}
-                      placeholder="0.00"
-                      required
-                      step="0.01"
-                      type="number"
-                      value={transactionDraft.amount}
-                    />
-                  </div>
-
-                  <div className="transaction-field">
-                    <label htmlFor="transactionType">Type</label>
-                    <select
-                      id="transactionType"
-                      name="type"
-                      onChange={(event) => {
-                        const nextType = event.target.value
-                        setTransactionType(nextType)
-                        setSelectedCategory(
-                          transactionCategories[nextType][0] ?? '',
-                        )
-                      }}
-                      value={transactionType}
-                    >
-                      <option value="spending">Spending</option>
-                      <option value="income">Income</option>
-                    </select>
-                  </div>
-
-                  <div className="transaction-field">
-                    <label htmlFor="transactionCategory">Category</label>
-                    <select
-                      disabled={transactionCategories[transactionType].length === 0}
-                      id="transactionCategory"
-                      name="category"
-                      onChange={(event) => setSelectedCategory(event.target.value)}
-                      required
-                      value={selectedCategory}
-                    >
-                      {transactionCategories[transactionType].map((category) => (
-                        <option key={category} value={category}>
-                          {category}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="transaction-field">
-                    <label htmlFor="transactionDateTime">Date and time</label>
-                    <input
-                      id="transactionDateTime"
-                      onChange={(event) => setTransactionDraft((draft) => ({ ...draft, occurredAt: event.target.value }))}
-                      required
-                      type="datetime-local"
-                      value={transactionDraft.occurredAt}
-                    />
-                  </div>
-
-                  <div className="transaction-field transaction-notes-field">
-                    <label htmlFor="transactionNotes">Notes (optional)</label>
-                    <textarea
-                      id="transactionNotes"
-                      maxLength="1000"
-                      onChange={(event) => setTransactionDraft((draft) => ({ ...draft, notes: event.target.value }))}
-                      rows="2"
-                      value={transactionDraft.notes}
-                    />
-                  </div>
-
-                  <button
-                    className="login-button transaction-submit"
-                    disabled={
-                      isSavingTransaction ||
-                      isLoadingTransactions ||
-                      transactionCategories[transactionType].length === 0
-                    }
-                    type="submit"
-                  >
-                    {isSavingTransaction
-                      ? 'Saving...'
-                      : editingTransactionId
-                        ? 'Save changes'
-                        : 'Add transaction'}
-                  </button>
-                  {editingTransactionId && (
-                    <button
-                      className="cancel-edit-button"
-                      onClick={cancelEditingTransaction}
-                      type="button"
-                    >
-                      Cancel
-                    </button>
-                  )}
-                </form>
-                <p aria-live="polite" className="transaction-message">
-                  {isLoadingTransactions
-                    ? 'Loading your transactions...'
-                    : transactionMessage}
-                </p>
-              </section>
-
-              <section className="transaction-panel" aria-labelledby="transactions-title">
+          {user && pathname === '/transactions' && (
+            <section className="page-view" aria-labelledby="transactions-page-title">
+              <div className="page-intro transactions-page-intro">
+                <div>
+                  <p className="section-kicker">Your money activity</p>
+                  <h1 id="transactions-page-title">Transactions</h1>
+                  <p>Review and edit your transaction history.</p>
+                </div>
+                <button className="secondary-button" onClick={() => navigate('/dashboard')} type="button">
+                  Log a transaction
+                </button>
+              </div>
+              <section className="transaction-panel" aria-label="All transactions">
                 <div className="transactions-heading">
-                  <h2 id="transactions-title">Transactions</h2>
+                  <h2>All transactions</h2>
                   <span>{transactions.length}</span>
                 </div>
-
-                {transactions.length === 0 && !isLoadingTransactions ? (
-                  <p className="transactions-empty">No transactions yet.</p>
-                ) : (
-                  <div className="transaction-table-scroll">
-                    <table className="transaction-table">
-                      <thead>
-                        <tr>
-                          <th scope="col">Date and time</th>
-                          <th scope="col">Type</th>
-                          <th scope="col">Category</th>
-                          <th className="amount-column" scope="col">Amount</th>
-                          <th scope="col">Notes</th>
-                          <th scope="col"><span className="visually-hidden">Actions</span></th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {transactions.map((transaction) => (
-                          <tr key={transaction.id}>
-                            <td>{new Date(transaction.occurredAt).toLocaleString()}</td>
-                            <td>
-                              {transaction.type === 'spending' ? 'Spending' : 'Income'}
-                            </td>
-                            <td>{transaction.category}</td>
-                            <td className="amount-column">
-                              {currencyFormatter.format(transaction.amountCents / 100)}
-                            </td>
-                            <td>{transaction.notes || '-'}</td>
-                            <td>
-                              <button
-                                className="text-button"
-                                onClick={() => startEditingTransaction(transaction)}
-                                type="button"
-                              >
-                                Edit
-                              </button>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
+                {renderTransactionTable(transactions)}
               </section>
-            </>
+            </section>
           )}
         </div>
       </main>
